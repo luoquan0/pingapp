@@ -15,7 +15,7 @@ const themes = [
  ['水位尺','延迟预算','#E1F7E9','#073E33','#E1F7E9','#075D4C','#073E33','#FFFFFF',10],
  ['领先榜','双目标胜负','#FFF9EF','#153746','#FFF9EF','#153746','#153746','#FFFFFF',20]
 ];
-let mode=Number(localStorage.theme)||0, rows=[], running=false, generation=0, seq=0, selected=null, sorted=false;
+let mode=Number(localStorage.theme)||0, rows=[], running=false, session='', previous='' , seq=0, selected=null, sorted=false;
 let limit=Number(localStorage.limit)||20, counter=0;
 const dual=()=>mode===7||mode===12;
 const pending=new Map();
@@ -79,7 +79,8 @@ function choose(id){
 }
 function reset(){stopTest();rows=[];seq=0;selected=null;render()}
 function stopTest(){
- generation++;running=false;fields.forEach(f=>f.input.disabled=false);render();
+ if(running)Native.stop();
+ session='';running=false;fields.forEach(f=>f.input.disabled=false);render();
 }
 window.stopTest=stopTest;
 const historyList=()=>JSON.parse(localStorage.records||'[]');
@@ -96,34 +97,41 @@ $('historyBtn').onclick=()=>{
  }));
  if(entries.length)addOption('清空历史','',()=>localStorage.removeItem('records'));
 };
-$('go').onclick=async()=>{
+$('go').onclick=()=>{
  if(running){save();stopTest();return}
  const targets=fields.slice(0,dual()?2:1).map(f=>f.input.value.trim());
  if(targets.some(h=>!h)){fields[targets.indexOf('')].input.focus();return}
- reset();running=true;const key=generation;fields.forEach(f=>f.input.disabled=true);render();
- const resolved=await Promise.all(targets.map(h=>request(h,'resolve')));
- if(key!==generation)return;
- const failure=resolved.find(d=>d.error);
- if(failure){stopTest();$('status').textContent=failure.error;return}
- while(key===generation&&running){
-  const start=Date.now();
-  const [a,b]=await Promise.all(resolved.map(r=>request(r.ip,'ping')));
-  if(key!==generation)return;
-  if(a.error||b?.error){stopTest();$('status').textContent=a.error||b.error;return}
-  rows.push({n:++seq,a:a.ms??null,b:b?.ms??null,ttl:a.ttl});
-  if(rows.length>24)rows.shift();
-  render();
-  if(seq%24===0)save();
-  await new Promise(done=>setTimeout(done,Math.max(0,1000-Date.now()+start)));
+ reset();session=String(Date.now());
+ if(!window.Native?.start(session,targets[0],targets[1]||'')){
+  session='';$('status').textContent='无法启动后台检测，请检查地址和系统权限';return;
  }
+ running=true;fields.forEach(f=>f.input.disabled=true);render();
 };
+function sync(restore=false){
+ if(!window.Native||(!session&&!restore)||document.hidden)return;
+ const raw=Native.state();
+ if(!raw||raw===previous)return;
+ const state=JSON.parse(raw);
+ if(restore&&state.active){
+  if(dual()!==Boolean(state.b))choose(state.b?7:0);
+  session=state.session;fields[0].input.value=state.a;
+  if(state.b)fields[1].input.value=state.b;
+ }
+ if(session!==state.session)return;
+ previous=raw;rows=state.rows;seq=rows.at(-1)?.n||0;
+ running=state.active;fields.forEach(f=>f.input.disabled=running);
+ render();
+ if(!running||seq%24===0)save();
+ if(!running)session='';
+ if(state.error)$('status').textContent=state.error;
+}
 function render(){
  const values=rows.map(r=>r.a).filter(Number.isFinite),n=values.length;
  const loss=key=>rows.length?Math.round(100*rows.filter(r=>r[key]==null).length/rows.length)+'%':'—';
  const mean=n?fmt(values.reduce((a,b)=>a+b,0)/n):'—';
  const metrics=dual()?[['A 延迟',fmt(rows.at(-1)?.a)],['B 延迟',fmt(rows.at(-1)?.b)],['A 丢包',loss('a')],['B 丢包',loss('b')]]:[['最小',n?fmt(Math.min(...values)):'—'],['平均',mean],['最大',n?fmt(Math.max(...values)):'—'],['丢包率',loss('a')]];
  $('metrics').innerHTML=metrics.map(([l,v])=>`<div><b>${v}</b>${l}</div>`).join('');
- $('status').innerHTML=`<span>${running?'检测中':seq?'已停止':'准备就绪'} · ${seq} 轮</span><span>${seq>24?'最近 24 轮 · ':''}延迟单位 ms</span>`;
+ $('status').innerHTML=`<span>${running?'后台检测中':seq?'已停止':'准备就绪'} · ${seq} 轮</span><span>${seq>24?'最近 24 轮 · ':''}延迟单位 ms</span>`;
  $('go').textContent=running?'■　停止 '+(dual()?'对测':'Ping'):'▶　开始 '+(dual()?'对测':'Ping');
  draw(rows,mode,values,limit,selected,sorted,themes[mode]);
 }
@@ -142,3 +150,6 @@ $('chart').onpointermove=e=>{if(e.buttons)select(e)};
 $('chart').onclick=()=>{if(mode===9){sorted=!sorted;render()}};
 $('chart').ondblclick=()=>{selected=null;render()};
 choose(mode);
+sync(true);
+setInterval(()=>sync(),500);
+document.addEventListener('visibilitychange',()=>sync(!session&&!previous));

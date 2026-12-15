@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
         } finally { conn.disconnect(); }
     }
 
-    private void ping(InetAddress addr, JSONObject result) throws Exception {
+    static void ping(InetAddress addr, JSONObject result) throws Exception {
         String cmd = addr instanceof Inet6Address ? "/system/bin/ping6" : "/system/bin/ping";
         Process proc = new ProcessBuilder(cmd, "-n", "-c", "1", "-W", "2", addr.getHostAddress()).redirectErrorStream(true).start();
         try {
@@ -74,6 +74,20 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface public String state() { return PingService.snapshot; }
+        @JavascriptInterface public void stop() {
+            stopService(new android.content.Intent(MainActivity.this,PingService.class));
+        }
+        @JavascriptInterface public boolean start(String session, String a, String b) {
+            if (!a.matches("[A-Za-z0-9.:_-]{1,253}") || !b.matches("[A-Za-z0-9.:_-]{0,253}")) return false;
+            try {
+                startForegroundService(new android.content.Intent(MainActivity.this,PingService.class)
+                    .putExtra("session",session).putExtra("a",a).putExtra("b",b));
+            } catch (RuntimeException e) { return false; }
+            if (android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=0)
+                runOnUiThread(()->requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},42));
+            return true;
+        }
         @JavascriptInterface public void request(int id, String target, String action) {
             pool.execute(() -> {
                 JSONObject data = new JSONObject();
@@ -85,9 +99,6 @@ public class MainActivity extends Activity {
                     if (action.equals("lookup")) {
                         error="归属地服务暂不可用";
                         data.put("info",lookup(address));
-                    } else if (action.equals("ping")) {
-                        error="系统不支持该 Ping 命令";
-                        ping(address,data);
                     }
                 } catch (Exception e) { try { data.put("error",error); } catch (Exception ignored) {} }
                 runOnUiThread(() -> {
@@ -95,10 +106,6 @@ public class MainActivity extends Activity {
                 });
             });
         }
-    }
-    @Override protected void onStop() {
-        page.evaluateJavascript("window.stopTest?.()",null);
-        super.onStop();
     }
     @Override protected void onDestroy() {
         pool.shutdownNow();
