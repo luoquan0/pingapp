@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' version '8.9.2' }
+android {
+    namespace 'io.github.luoquan0.pingapp'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.luoquan0.pingapp'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
