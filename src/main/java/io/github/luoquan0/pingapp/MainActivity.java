@@ -19,14 +19,16 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         page = new WebView(this);
-        setContentView(page);
+        android.widget.FrameLayout safeArea = new android.widget.FrameLayout(this);
+        safeArea.addView(page);
         if (android.os.Build.VERSION.SDK_INT >= 35) {
-            page.setOnApplyWindowInsetsListener((v, insets) -> {
+            safeArea.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 v.setPadding(i.left, i.top, i.right, i.bottom);
-                return insets;
+                return WindowInsets.CONSUMED;
             });
         }
+        setContentView(safeArea);
         WebSettings settings = page.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);

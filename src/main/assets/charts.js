@@ -18,7 +18,7 @@ function draw(rows,m,values,limit,selected,sorted,theme){
    else if(m===10){rect(i%4*95+3,Math.floor(i/4)*55+3,89,49,ink+'15')}
    else rect(14+i*15,116,6,18,ink+'55');
   }
-  text(theme[1],190,m===10?165:84,17);hint('点击下方开始检测 · 点击左上角切换主题');return;
+  text(theme[1],190,m===10?165:84,17);hint('点击下方「主题」切换视图');return;
  }
  if(m===0){
   rows.forEach(({a},i)=>{

@@ -58,7 +58,7 @@ function addOption(label,detail,action,cls='record'){
  b.onclick=()=>{$('sheet').close();action()};$('list').append(b);return b;
 }
 $('closeBtn').onclick=()=>$('sheet').close();
-$('theme').onclick=()=>{
+$('themesBottom').onclick=$('theme').onclick=()=>{
  show('切换主题');
  themes.forEach(([name,desc,bg,ink],i)=>{
   const b=addOption(name,desc,()=>choose(i),mode===i?'chosen':'');
