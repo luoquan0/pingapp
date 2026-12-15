@@ -7,17 +7,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
-      - run: gradle assembleDebug --stacktrace
+      - name: Compile and sign debug APK with Android SDK
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          mkdir -p build/{classes,dex}
+          aapt2 compile --dir src/main/res -o build/res.zip
+          python -c 'from pathlib import Path; Path("build/AndroidManifest.xml").write_text(Path("src/main/AndroidManifest.xml").read_text().replace("<manifest ", "<manifest package=\"io.github.luoquan0.pingapp\" "))'
+          aapt2 link -o build/raw.apk -I "$jar" --manifest build/AndroidManifest.xml -A src/main/assets --min-sdk-version 26 --target-sdk-version 35 --version-code 1 --version-name 1.0 build/res.zip
+          javac --release 17 -cp "$jar" -d build/classes $(find src/main/java -name '*.java')
+          d8 --lib "$jar" --min-api 26 --output build/dex $(find build/classes -name '*.class')
+          zip -j build/raw.apk build/dex/classes.dex
+          zipalign -f 4 build/raw.apk build/aligned.apk
+          keytool -genkeypair -keystore build/debug.jks -storepass android -keypass android -alias androiddebugkey -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -validity 3650
+          apksigner sign --ks build/debug.jks --ks-pass pass:android --out build/PingApp-debug.apk build/aligned.apk
+          apksigner verify build/PingApp-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: PingApp-debug
-          path: build/outputs/apk/debug/*.apk
+          path: build/PingApp-debug.apk
           if-no-files-found: error
